@@ -10,20 +10,25 @@ Integrantes: Victoria Lautersztein (62437), María Reggio (62303), Rosario Balle
 
 ## Descripción
 
-Algoritmo **clásico e interpretable** que:
+Pipeline de procesamiento de imágenes + aprendizaje automático que:
 
-1. corrige la iluminación de cada imagen,
-2. segmenta los núcleos de los leucocitos,
-3. extrae descriptores de forma, color y textura de esos núcleos, y
-4. clasifica la imagen como **patológica (LLA)** o **no patológica** mediante 5 reglas de umbral y votación mayoritaria.
+1. corrige la iluminación de cada imagen (mejoramiento: cierre morfológico, misma idea que el *rolling ball*),
+2. segmenta los núcleos de los leucocitos (*k*-means en el plano a\*b\*),
+3. extrae 28 descriptores de forma, color y textura (GLCM, LBP) de esos núcleos, y
+4. clasifica la imagen como **patológica (LLA)** o **no patológica**.
 
-**Resultado final (conjunto de prueba independiente, 977 imágenes):**
+El clasificador son 5 reglas de umbral con votación (Módulos 1–4). Después de la devolución se revisó la
+validación (Módulo 6: intervalos de confianza, partición por pseudo-paciente y análisis de la tinción).
 
-| Sensibilidad | Especificidad | Exactitud | Precisión positiva |
-|:---:|:---:|:---:|:---:|
-| 0,937 | 0,781 | 0,913 | 0,959 |
+**Resultado:**
 
-Métricas por imagen, no por paciente; no constituyen una validación clínica (ver [Limitaciones](#limitaciones)).
+| Validación | Sensibilidad | Especificidad |
+|---|:---:|:---:|
+| Prueba 70/30 por imagen (TP), IC 95 % de Wilson | 0,937 [0,918–0,952] | 0,781 [0,709–0,840] |
+| CV de 5 particiones por pseudo-paciente, IC 95 % por bootstrap de pacientes | 0,910 [0,865–0,936] | 0,774 [0,696–0,815] |
+
+Todas las imágenes provienen de un único laboratorio y el paciente se reconstruyó de forma aproximada: no es una
+validación clínica (ver [Limitaciones](#limitaciones)).
 
 ## Pipeline
 
@@ -49,7 +54,7 @@ Métricas por imagen, no por paciente; no constituyen una validación clínica (
  ┌──────────────────────────┐
  │ Módulo 4 · Clasificación │  5 reglas de umbral (ROC/Youden) + votación mayoritaria
  └──────────────────────────┘
-        │  modulo4_reglas_finales.json
+        │  validación agrupada por pseudo-paciente (Módulo 6)
         ▼
   patológica / no patológica
 ```
@@ -155,7 +160,7 @@ La semilla de *k*-means está fija (42), así que el notebook es reproducible.
 ### Módulo 3b · Reconstrucción tomográfica (simulación)
 `notebooks/03b_reconstruccion.ipynb`
 
-Como los frotis no se adquieren por proyecciones, la etapa de reconstrucción se evalúa con una **simulación**: a cada canal RGB se le calcula la transformada de Radon (sinograma), se reconstruye con **SBP** (retroproyección simple), **FBP** (filtro rampa) y **SART** (2 iteraciones, λ = 0,15) usando 180, 90, 45 y 18 proyecciones, y la imagen reconstruida (con calibración lineal de intensidad) pasa por el pipeline completo del Módulo 3. Mide PSNR, SSIM, Dice de núcleos y cambio relativo de los descriptores clave, sobre 32 imágenes (8 por subtipo). No genera archivos que usen otros módulos.
+**Fuera del algoritmo final** (la devolución señaló que reconstruir cada canal RGB no tiene sentido físico; se conserva sólo como prueba de robustez, como la compresión JPEG). Como los frotis no se adquieren por proyecciones, la etapa de reconstrucción se evalúa con una **simulación**: a cada canal RGB se le calcula la transformada de Radon (sinograma), se reconstruye con **SBP** (retroproyección simple), **FBP** (filtro rampa) y **SART** (2 iteraciones, λ = 0,15) usando 180, 90, 45 y 18 proyecciones, y la imagen reconstruida (con calibración lineal de intensidad) pasa por el pipeline completo del Módulo 3. Mide PSNR, SSIM, Dice de núcleos y cambio relativo de los descriptores clave, sobre 32 imágenes (8 por subtipo). No genera archivos que usen otros módulos.
 
 **Hallazgos clave**
 - **SBP** deja la imagen borrosa con cualquier cantidad de proyecciones y destruye la segmentación (Dice ≈ 0,16).
@@ -198,31 +203,82 @@ Sensibilidad 0,937 · especificidad 0,781 · exactitud 0,913 · precisión posit
 
 ---
 
+### Módulo 6 · Revisión de la validación (correcciones)
+`notebooks/06_revision_validacion.ipynb` (fuente: `06_revision_validacion.py`)
+
+Responde a la devolución del TPI **sin cambiar el clasificador**, para que cualquier cambio en las cifras se deba
+sólo a cómo se valida:
+
+- **IC 95 % de Wilson** del resultado original: sensibilidad 0,937 [0,918–0,952] y especificidad 0,781
+  [0,709–0,840] (se reproduce exacto tras mover el código a `tpi/`).
+- **Pseudo-pacientes.** El dataset no trae el paciente. Las imágenes con número de archivo consecutivo tienen una
+  tinción mucho más parecida que dos al azar (p ≈ 10⁻⁹⁴), así que se agrupan cortando la numeración donde la
+  firma de tinción salta (como la segmentación adaptativa de EEG), con el umbral que deja 89 grupos (los
+  pacientes reales).
+- **Partir por imagen inflaba la sensibilidad** ~3 puntos (0,938 → 0,910 por pseudo-paciente).
+- **Confusión clase–tinción:** la tinción sola predice la clase (AUC 0,87); con normalización de Reinhard la
+  sensibilidad de las reglas para Pro-B cae de 0,89 a 0,55.
+- **Referencia manual de segmentación:** 40 imágenes sorteadas en `gt_manual/lista.csv` y código que calcula
+  el Dice cuando estén las máscaras.
+
+---
+
 ## Estructura del repositorio
 
 ```
+tpi/                     Paquete con todo el pipeline (una sola copia de cada función; lo usan notebooks e interfaz)
+  datos.py               carga del dataset (índice de imágenes, número correlativo, referencia)
+  preprocesamiento.py    corrección de iluminación, CLAHE, normalización de tinción (Reinhard)
+  segmentacion.py        k-means en (a*, b*), limpieza morfológica, Dice
+  descriptores.py        28 descriptores de forma, color y textura; analizar() / pipeline()
+  clasificacion.py       reglas ROC + votación, métricas, IC de Wilson, reglas_cv()
+  validacion.py          firma de tinción, pseudo-pacientes, bootstrap por grupos
+  mejoramiento.py        descriptores wavelet (DWT 2D) de la cromatina, validación cruzada anidada y agrupada
+  tabla.py               tabla por imagen del Módulo 6 (descriptores, firma de tinción, versión normalizada)
 notebooks/
   01_contextualizacion_preprocesamiento.ipynb   Módulo 1: dataset y corrección de iluminación
   02_segmentacion.ipynb                         Módulo 2: segmentación de núcleos (k-means global en a*, b*)
   03_descriptores.ipynb                         Módulo 3: descriptores de forma, color y textura + compresión JPEG
-  03b_reconstruccion.ipynb                      Módulo 3b: reconstrucción tomográfica simulada (SBP, FBP, SART)
+  03b_reconstruccion.ipynb                      Módulo 3b: reconstrucción tomográfica simulada (fuera del algoritmo final)
   04_clasificacion_evaluacion.ipynb             Módulo 4: reglas de umbral, votación y evaluación
-requirements.txt                                Dependencias
+  05_interfaz.ipynb                             Lanza la interfaz (Streamlit) desde Colab
+  06_revision_validacion.ipynb (+ .py)          Módulo 6: correcciones de la validación (pseudo-pacientes, IC, tinción)
+interfaz/app.py                                 Interfaz: clasifica una imagen nueva con las reglas del Módulo 4
+pyproject.toml · requirements.txt               Dependencias (el paquete se instala con pip install -e .)
 ```
 
-Los CSV y JSON generados no se suben al repositorio (ver `.gitignore`).
+Los `.py` del Módulo 6 son la fuente legible (formato *percent*, se abren como notebook en VS Code o
+con jupytext); los `.ipynb` son la misma versión ejecutada, con las salidas. Los CSV, NPZ y JSON generados no se
+suben al repositorio (ver `.gitignore`).
 
 ## Instalación y ejecución
 
-Los notebooks se corren **en orden**. Cada uno copia las funciones que necesita de los anteriores, así que se puede ejecutar solo; la única dependencia entre notebooks es que el **04 necesita `modulo3_descriptores.csv`**, generado por el 03.
+**Local:**
+
+```bash
+pip install -e .                 # paquete tpi + dependencias
+pip install -r requirements.txt  # jupyter, matplotlib, kagglehub, streamlit
+export TPI_DATASET=/ruta/al/dataset   # carpeta con Original/ y Segmented/ (si no se define, se descarga con kagglehub)
+cd notebooks && jupyter lab
+```
+
+**Colab:** cada notebook detecta Colab e instala el paquete desde este repositorio en la primera celda; el dataset
+se descarga con `kagglehub`.
+
+**Orden:** 01 → 02 → 03 → 04 → 06 (03b y 05 son independientes). Dependencias entre notebooks: el 04 lee
+`modulo3_descriptores.csv` (del 03); el 06 guarda su tabla en `tabla_descriptores.csv`. Todas las semillas están
+fijas (42), así que los resultados son reproducibles.
 
 ## Limitaciones
 
-- **División por imagen, no por paciente:** el dataset no trae identificador de paciente, así que imágenes de un mismo paciente pueden quedar en ajuste y en prueba.
-- **Desbalance de clases** (15,5 % benignas): la especificidad se estima con sólo 151 imágenes benignas de prueba.
-- **Sin máscara de referencia del núcleo:** la segmentación se valida por concordancia entre métodos e inspección visual, no contra una verdad anotada.
-- **Efecto de la tinción:** Pro-B está teñido más pálido; se mitigó usando descriptores relativos y desvíos en lugar de medias absolutas de color, pero no se puede descartar del todo.
-- **Relación núcleo/citoplasma no medida:** no se pudo validar la segmentación del citoplasma (Módulo 3, sección 2).
+- **Pacientes estimados, no reales:** el dataset no trae el identificador de paciente; los 89 pseudo-pacientes
+  son una estimación por numeración y tinción. No coinciden exactamente (el dataset tiene 25 pacientes benignos y
+  quedan 14 grupos benignos); juntar pacientes no genera fuga, partir uno sí, y eso no se puede descartar.
+- **Un solo laboratorio:** todas las imágenes tienen la misma tinción y el mismo microscopio; parte de la señal
+  que usan las reglas es color del lote (Módulo 6). Hace falta una validación externa.
+- **Desbalance de clases** (15,5 % benignas): la especificidad es la cifra más incierta.
+- **Segmentación sin referencia manual** todavía (las 40 máscaras del Módulo 6 están pendientes).
+- **Relación núcleo/citoplasma no medida** y núcleos que se tocan contados como uno.
 - Las métricas son indicadores internos del trabajo, **no una estimación de rendimiento clínico**.
 
 ## Referencias
@@ -231,3 +287,5 @@ Los notebooks se corren **en orden**. Cada uno copia las funciones que necesita 
 - Mann HB, Whitney DR. On a test of whether one of two random variables is stochastically larger than the other. *Ann Math Stat*. 1947;18(1):50–60.
 - Benjamini Y, Hochberg Y. Controlling the false discovery rate. *J R Stat Soc B*. 1995;57(1):289–300.
 - Youden WJ. Index for rating diagnostic tests. *Cancer*. 1950;3(1):32–35.
+- Reinhard E, Ashikhmin M, Gooch B, Shirley P. Color transfer between images. *IEEE Comput Graph Appl*. 2001;21(5):34–41.
+- Bussola N, Marcolini A, Maggio V, Jurman G, Furlanello C. AI slipping on tiles: data leakage in digital pathology. *ICPR Workshops*. 2021. doi:10.1007/978-3-030-68763-2_13.
