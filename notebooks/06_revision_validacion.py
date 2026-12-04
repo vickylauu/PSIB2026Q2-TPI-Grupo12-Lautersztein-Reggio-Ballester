@@ -158,11 +158,13 @@ pd.DataFrame({k: pd.Series(p == y).groupby(datos.subtipo).mean() for k, p in pre
 # %% [markdown]
 # ## 5. Segmentación contra una referencia manual
 # La segmentación sólo se había comparado con la referencia automática del dataset (que además falla en
-# Pro-B). Para validarla de verdad hace falta una referencia **manual**. Se sortean 40 imágenes (10 por
-# subtipo); cada integrante dibuja las máscaras de núcleo de su parte en una herramienta de anotación
-# (por ejemplo, Fiji o makesense.ai) y las guarda como PNG binario con el mismo nombre en
-# `gt_manual/mascaras/`. Esta celda calcula el Dice de nuestra segmentación y del Otsu dentro de la célula (método inicial)
-# contra esas máscaras cuando estén.
+# Pro-B). Para validarla de verdad hace falta una referencia **manual**. Se sortearon 40 imágenes (10 por
+# subtipo, `gt_manual/lista.csv`) y se repartieron entre las tres integrantes. Cada una dibujó a mano el contorno
+# de cada núcleo como un polígono en makesense.ai, con un criterio común (cromatina violeta de todos los núcleos
+# leucocitarios, sin citoplasma, eritrocitos, plaquetas ni marca de agua). `gt_manual/coco_a_mascaras.py`
+# convierte las anotaciones exportadas (`gt_manual/anotaciones/*.json`, formato COCO) en máscaras PNG binarias
+# en `gt_manual/mascaras/`. Esta celda calcula el Dice de nuestra segmentación (*k*-means), del Otsu dentro de la
+# célula (método inicial) y de la segmentación que trae el dataset contra esas máscaras.
 
 # %%
 from tpi.preprocesamiento import preprocesar
@@ -179,9 +181,12 @@ for r in lista.itertuples():
         rgb = preprocesar(leer(r.ruta))
         roi = mascara_celula(r.ruta_seg)
         filas.append(dict(subtipo=r.subtipo, dice_nuestra=dice(segmentar_componentes(rgb)[0] > 0, gt),
-                          dice_otsu_roi=dice(segmentar_hsv(rgb, roi), gt) if roi.sum() > 10 else 0.0))
+                          dice_otsu_roi=dice(segmentar_hsv(rgb, roi), gt) if roi.sum() > 10 else 0.0,
+                          dice_ref_dataset=dice(roi, gt)))
 print(f'Máscaras manuales encontradas: {len(filas)} de {len(lista)}')
-pd.DataFrame(filas).groupby('subtipo').mean().round(3) if filas else None
+dice_manual = pd.DataFrame(filas)
+display(dice_manual.groupby('subtipo').agg(['mean', 'std']).round(2))
+dice_manual.drop(columns='subtipo').agg(['mean', 'std']).round(3)
 
 # %% [markdown]
 # ## 6. Conclusiones del módulo (dataset completo, 3256 imágenes)
@@ -202,5 +207,7 @@ pd.DataFrame(filas).groupby('subtipo').mean().round(3) if filas else None
 #   clases con AUC 0,87. Al normalizar la tinción (Reinhard), la sensibilidad de las reglas cae de 0,91 a 0,78 y,
 #   sobre todo, la de **Pro-B cae de 0,89 a 0,55**: las reglas detectaban Pro-B en buena parte porque es pálido.
 #   Este es el principal límite del clasificador del TP, y el punto de partida del mejoramiento (Módulo 7).
-# - **Segmentación:** queda preparada la validación contra una referencia manual (40 imágenes en
-#   `gt_manual/lista.csv`); falta que el grupo dibuje las máscaras.
+# - **Segmentación:** contra la referencia manual de 40 imágenes, el *k*-means alcanza un Dice medio de
+#   0,82 ± 0,09, frente a 0,52 ± 0,30 del Otsu dentro de la célula (método inicial) y 0,63 ± 0,27 de la
+#   segmentación del dataset. En Pro-B la diferencia es máxima: 0,87 contra 0,23. Las máscaras las dibujaron las
+#   integrantes (no un especialista en hematología) y cada imagen tiene una sola anotadora.

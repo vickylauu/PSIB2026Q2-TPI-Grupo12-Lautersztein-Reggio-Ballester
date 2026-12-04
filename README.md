@@ -223,8 +223,10 @@ sólo a cómo se valida:
 - **Partir por imagen inflaba la sensibilidad** ~3 puntos (0,938 → 0,910 por pseudo-paciente).
 - **Confusión clase–tinción:** la tinción sola predice la clase (AUC 0,87); con normalización de Reinhard la
   sensibilidad de las reglas para Pro-B cae de 0,89 a 0,55.
-- **Referencia manual de segmentación:** 40 imágenes sorteadas en `gt_manual/lista.csv` y código que calcula
-  el Dice cuando estén las máscaras.
+- **Referencia manual de segmentación:** 40 imágenes (10 por subtipo, `gt_manual/lista.csv`) con los núcleos
+  dibujados a mano en makesense.ai (`gt_manual/anotaciones/`, convertidas a PNG con `gt_manual/coco_a_mascaras.py`).
+  Dice del *k*-means 0,82 ± 0,09, contra 0,52 del Otsu inicial y 0,63 de la segmentación del dataset; en Pro-B,
+  0,87 contra 0,23.
 
 ### Módulo 7 · Mejoramiento: aprendizaje automático
 `notebooks/07_mejoramiento.ipynb` (fuente: `07_mejoramiento.py`)
@@ -306,7 +308,8 @@ fijas (42), así que los resultados son reproducibles.
 - **Un solo laboratorio:** todas las imágenes tienen la misma tinción y el mismo microscopio. Parte de la señal
   que usan los modelos es color del lote (Módulos 6 y 7); hace falta una validación externa.
 - **Desbalance de clases** (15,5 % benignas): la especificidad es la cifra más incierta.
-- **Segmentación sin referencia manual** todavía (las 40 máscaras del Módulo 6 están pendientes).
+- **Referencia manual de la segmentación** dibujada por las integrantes (no por un especialista), con una sola
+  anotadora por imagen: no se pudo medir la variabilidad entre observadoras.
 - **Relación núcleo/citoplasma no medida** y núcleos que se tocan contados como uno.
 - Las métricas son indicadores internos del trabajo, **no una estimación de rendimiento clínico**.
 
