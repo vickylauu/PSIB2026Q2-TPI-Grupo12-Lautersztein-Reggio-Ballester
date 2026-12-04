@@ -273,13 +273,15 @@ notebooks/
   05_interfaz.ipynb                             Lanza la interfaz (Streamlit) desde Colab
   06_revision_validacion.ipynb (+ .py)          Módulo 6: correcciones de la validación (pseudo-pacientes, IC, tinción)
   07_mejoramiento.ipynb (+ .py)                 Módulo 7: ML (LR, SVM, RF), wavelet, transfer learning (ResNet18) y CAM
-interfaz/app.py                                 Interfaz: clasifica una imagen nueva con las reglas del Módulo 4
+interfaz/app.py                                 Interfaz: clasifica una imagen nueva con la SVM final (reglas del TP como referencia)
+interfaz/entrenar_svm.py                        Genera los datos de entrenamiento y el umbral de la SVM de la interfaz
 pyproject.toml · requirements.txt               Dependencias (el paquete se instala con pip install -e .)
 ```
 
 Los `.py` de los Módulos 6 y 7 son la fuente legible (formato *percent*, se abren como notebook en VS Code o
 con jupytext); los `.ipynb` son la misma versión ejecutada, con las salidas. Los CSV, NPZ y JSON generados no se
-suben al repositorio (ver `.gitignore`).
+suben al repositorio (ver `.gitignore`), salvo los de `interfaz/`, que la app necesita para entrenar la SVM y
+mostrar las reglas del TP sin pedir archivos.
 
 ## Instalación y ejecución
 

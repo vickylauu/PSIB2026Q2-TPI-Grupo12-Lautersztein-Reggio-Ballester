@@ -1,0 +1,36 @@
+{
+  "clase_positiva": "patológica",
+  "metodo": "reglas_univariadas_ROC_votacion_mayoritaria",
+  "n_reglas": 5,
+  "modo_umbral": "youden",
+  "umbral_correlacion_spearman": 0.8,
+  "semilla_particion": 42,
+  "reglas": [
+    {
+      "descriptor": "b_desvio",
+      "signo": -1,
+      "umbral": -9.275934897176755
+    },
+    {
+      "descriptor": "glcm_correlacion_d3",
+      "signo": 1,
+      "umbral": 0.2500127969777622
+    },
+    {
+      "descriptor": "S_rel",
+      "signo": -1,
+      "umbral": -2.759120166509345
+    },
+    {
+      "descriptor": "H_desvio",
+      "signo": -1,
+      "umbral": -2.876792677544859
+    },
+    {
+      "descriptor": "glcm_energia_d3",
+      "signo": -1,
+      "umbral": -0.0952417926991923
+    }
+  ],
+  "descripcion": "Usar exclusivamente con descriptores calculados mediante el mismo pipeline de Módulos 1-3."
+}

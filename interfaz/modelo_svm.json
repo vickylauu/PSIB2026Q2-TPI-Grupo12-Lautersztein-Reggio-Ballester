@@ -1,0 +1,33 @@
+{
+  "modelo": "SVM (kernel RBF) sobre los 28 descriptores, escalado estándar, clases balanceadas",
+  "parametros": {
+    "C": 1,
+    "gamma": "scale"
+  },
+  "umbral_distancia": 0.21650178548366,
+  "n_imagenes": 3256,
+  "n_pseudo_pacientes": 89,
+  "desempeno_modulo7": {
+    "validacion": "CV de 5 particiones agrupadas por pseudo-paciente, anidada; IC 95 % por bootstrap de pacientes",
+    "modelos": [
+      {
+        "modelo": "Reglas ROC + votación (TP)",
+        "AUC": "0,922 [0,886–0,946]",
+        "sensibilidad": "0,910 [0,865–0,936]",
+        "especificidad": "0,774 [0,696–0,815]"
+      },
+      {
+        "modelo": "SVM (RBF) · modelo de esta interfaz",
+        "AUC": "0,997 [0,995–0,999]",
+        "sensibilidad": "0,975 [0,951–0,989]",
+        "especificidad": "0,974 [0,960–0,988]"
+      },
+      {
+        "modelo": "ResNet18 + PCA + reg. logística",
+        "AUC": "0,983 [0,972–0,994]",
+        "sensibilidad": "0,936 [0,893–0,962]",
+        "especificidad": "0,958 [0,918–0,984]"
+      }
+    ]
+  }
+}
