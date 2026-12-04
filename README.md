@@ -17,15 +17,19 @@ Pipeline de procesamiento de imágenes + aprendizaje automático que:
 3. extrae 28 descriptores de forma, color y textura (GLCM, LBP) de esos núcleos, y
 4. clasifica la imagen como **patológica (LLA)** o **no patológica**.
 
-El clasificador son 5 reglas de umbral con votación (Módulos 1–4). Después de la devolución se revisó la
-validación (Módulo 6: intervalos de confianza, partición por pseudo-paciente y análisis de la tinción).
+Durante la cursada (Módulos 1–4) el clasificador eran 5 reglas de umbral con votación. Para el final se corrigió
+la validación (Módulo 6: partición por pseudo-paciente, IC, análisis de la tinción) y se reemplazó el
+clasificador por modelos de aprendizaje automático (Módulo 7: regresión logística, SVM, Random Forest,
+descriptores wavelet y una ResNet18 preentrenada con mapas de activación).
 
-**Resultado:**
+**Resultado (validación cruzada de 5 particiones agrupadas por pseudo-paciente, 3.256 imágenes, IC 95 % por
+bootstrap de pacientes):**
 
-| Validación | Sensibilidad | Especificidad |
-|---|:---:|:---:|
-| Prueba 70/30 por imagen (TP), IC 95 % de Wilson | 0,937 [0,918–0,952] | 0,781 [0,709–0,840] |
-| CV de 5 particiones por pseudo-paciente, IC 95 % por bootstrap de pacientes | 0,910 [0,865–0,936] | 0,774 [0,696–0,815] |
+| Modelo | AUC | Sensibilidad | Especificidad |
+|---|:---:|:---:|:---:|
+| Reglas ROC + votación (TP de la cursada) | 0,922 [0,886–0,946] | 0,910 [0,865–0,936] | 0,774 [0,696–0,815] |
+| **SVM (RBF) sobre los 28 descriptores** | **0,997 [0,995–0,999]** | **0,975 [0,951–0,989]** | **0,974 [0,960–0,988]** |
+| ResNet18 preentrenada + PCA + reg. logística | 0,983 [0,972–0,994] | 0,936 [0,893–0,962] | 0,958 [0,918–0,984] |
 
 Todas las imágenes provienen de un único laboratorio y el paciente se reconstruyó de forma aproximada: no es una
 validación clínica (ver [Limitaciones](#limitaciones)).
@@ -52,7 +56,8 @@ validación clínica (ver [Limitaciones](#limitaciones)).
         │  modulo3_descriptores.csv
         ▼
  ┌──────────────────────────┐
- │ Módulo 4 · Clasificación │  5 reglas de umbral (ROC/Youden) + votación mayoritaria
+ │ Módulo 4 · Clasificación │  cursada: 5 reglas de umbral (ROC/Youden) + votación mayoritaria
+ │ Módulo 7 · Mejoramiento  │  final: SVM (RBF) sobre los 28 descriptores; comparado con LR, RF y ResNet18
  └──────────────────────────┘
         │  validación agrupada por pseudo-paciente (Módulo 6)
         ▼
@@ -221,6 +226,27 @@ sólo a cómo se valida:
 - **Referencia manual de segmentación:** 40 imágenes sorteadas en `gt_manual/lista.csv` y código que calcula
   el Dice cuando estén las máscaras.
 
+### Módulo 7 · Mejoramiento: aprendizaje automático
+`notebooks/07_mejoramiento.ipynb` (fuente: `07_mejoramiento.py`)
+
+Todos los modelos con las **mismas 5 particiones por pseudo-paciente**; hiperparámetros y umbral elegidos con
+una validación cruzada **interna** (anidada), escalado y PCA dentro del `Pipeline`.
+
+- **Modelos principales: SVM (RBF) sobre los 28 descriptores y ResNet18**; regresión logística y Random Forest
+  como referencia. Combinar los descriptores es lo que más mejora (AUC 0,92 → 0,99). El **SVM** es el mejor
+  (AUC 0,997; ΔAUC pareado vs. reglas +0,075 [+0,052, +0,111]).
+- **Wavelet (DWT 2D, db2, 3 niveles):** energía de la cromatina por escala. No aporta (AUC univariado ≤ 0,53;
+  el nivel 1 repite la GLCM). Se descarta.
+- **Transfer learning:** ResNet18 preentrenada en ImageNet, congelada, como extractor (512 características) →
+  PCA (95 % de la varianza) → regresión logística. AUC 0,983. Sin PCA da 0,989: el PCA conserva 323 de 512
+  componentes y no mejora (la regularización ya controla la complejidad).
+- **Explicabilidad y tinción:** CAM exacto de la cabeza lineal, que en esta arquitectura equivale a Grad-CAM
+  (la red mira el núcleo en las benignas, pero no en las patológicas); importancia por permutación del SVM; y
+  re-evaluación con tinción normalizada (referencia de Reinhard estimada sólo con el entrenamiento de cada
+  partición): Reinhard redistribuye la información entre descriptores, el SVM conserva AUC 0,992 (Pro-B 0,95,
+  contra 0,55 de las reglas en el Módulo 6) y la ResNet18 queda en 0,979. Partir por imagen o por paciente da
+  casi lo mismo para el SVM (0,998 contra 0,997).
+
 ---
 
 ## Estructura del repositorio
@@ -233,8 +259,9 @@ tpi/                     Paquete con todo el pipeline (una sola copia de cada fu
   descriptores.py        28 descriptores de forma, color y textura; analizar() / pipeline()
   clasificacion.py       reglas ROC + votación, métricas, IC de Wilson, reglas_cv()
   validacion.py          firma de tinción, pseudo-pacientes, bootstrap por grupos
-  mejoramiento.py        descriptores wavelet (DWT 2D) de la cromatina, validación cruzada anidada y agrupada
-  tabla.py               tabla por imagen del Módulo 6 (descriptores, firma de tinción, versión normalizada)
+  mejoramiento.py        descriptores wavelet (DWT 2D), validación cruzada anidada y agrupada
+  cnn.py                 ResNet18 preentrenada (extractor fijo), CAM   [requiere torch]
+  tabla.py               tabla por imagen que comparten los Módulos 6 y 7
 notebooks/
   01_contextualizacion_preprocesamiento.ipynb   Módulo 1: dataset y corrección de iluminación
   02_segmentacion.ipynb                         Módulo 2: segmentación de núcleos (k-means global en a*, b*)
@@ -243,11 +270,12 @@ notebooks/
   04_clasificacion_evaluacion.ipynb             Módulo 4: reglas de umbral, votación y evaluación
   05_interfaz.ipynb                             Lanza la interfaz (Streamlit) desde Colab
   06_revision_validacion.ipynb (+ .py)          Módulo 6: correcciones de la validación (pseudo-pacientes, IC, tinción)
+  07_mejoramiento.ipynb (+ .py)                 Módulo 7: ML (LR, SVM, RF), wavelet, transfer learning (ResNet18) y CAM
 interfaz/app.py                                 Interfaz: clasifica una imagen nueva con las reglas del Módulo 4
 pyproject.toml · requirements.txt               Dependencias (el paquete se instala con pip install -e .)
 ```
 
-Los `.py` del Módulo 6 son la fuente legible (formato *percent*, se abren como notebook en VS Code o
+Los `.py` de los Módulos 6 y 7 son la fuente legible (formato *percent*, se abren como notebook en VS Code o
 con jupytext); los `.ipynb` son la misma versión ejecutada, con las salidas. Los CSV, NPZ y JSON generados no se
 suben al repositorio (ver `.gitignore`).
 
@@ -256,7 +284,7 @@ suben al repositorio (ver `.gitignore`).
 **Local:**
 
 ```bash
-pip install -e .                 # paquete tpi + dependencias
+pip install -e ".[cnn]"          # paquete tpi + dependencias (el extra cnn agrega torch/torchvision)
 pip install -r requirements.txt  # jupyter, matplotlib, kagglehub, streamlit
 export TPI_DATASET=/ruta/al/dataset   # carpeta con Original/ y Segmented/ (si no se define, se descarga con kagglehub)
 cd notebooks && jupyter lab
@@ -265,8 +293,9 @@ cd notebooks && jupyter lab
 **Colab:** cada notebook detecta Colab e instala el paquete desde este repositorio en la primera celda; el dataset
 se descarga con `kagglehub`.
 
-**Orden:** 01 → 02 → 03 → 04 → 06 (03b y 05 son independientes). Dependencias entre notebooks: el 04 lee
-`modulo3_descriptores.csv` (del 03); el 06 guarda su tabla en `tabla_descriptores.csv`. Todas las semillas están
+**Orden:** 01 → 02 → 03 → 04 → 06 → 07 (03b y 05 son independientes). Dependencias entre notebooks: el 04 lee
+`modulo3_descriptores.csv` (del 03); el 06 genera `tabla_descriptores.csv`, que reutiliza el 07 (si no existe,
+el 07 la calcula). Todas las semillas están
 fijas (42), así que los resultados son reproducibles.
 
 ## Limitaciones
@@ -274,8 +303,8 @@ fijas (42), así que los resultados son reproducibles.
 - **Pacientes estimados, no reales:** el dataset no trae el identificador de paciente; los 89 pseudo-pacientes
   son una estimación por numeración y tinción. No coinciden exactamente (el dataset tiene 25 pacientes benignos y
   quedan 14 grupos benignos); juntar pacientes no genera fuga, partir uno sí, y eso no se puede descartar.
-- **Un solo laboratorio:** todas las imágenes tienen la misma tinción y el mismo microscopio; parte de la señal
-  que usan las reglas es color del lote (Módulo 6). Hace falta una validación externa.
+- **Un solo laboratorio:** todas las imágenes tienen la misma tinción y el mismo microscopio. Parte de la señal
+  que usan los modelos es color del lote (Módulos 6 y 7); hace falta una validación externa.
 - **Desbalance de clases** (15,5 % benignas): la especificidad es la cifra más incierta.
 - **Segmentación sin referencia manual** todavía (las 40 máscaras del Módulo 6 están pendientes).
 - **Relación núcleo/citoplasma no medida** y núcleos que se tocan contados como uno.
@@ -288,4 +317,10 @@ fijas (42), así que los resultados son reproducibles.
 - Benjamini Y, Hochberg Y. Controlling the false discovery rate. *J R Stat Soc B*. 1995;57(1):289–300.
 - Youden WJ. Index for rating diagnostic tests. *Cancer*. 1950;3(1):32–35.
 - Reinhard E, Ashikhmin M, Gooch B, Shirley P. Color transfer between images. *IEEE Comput Graph Appl*. 2001;21(5):34–41.
+- Cortes C, Vapnik V. Support-vector networks. *Mach Learn*. 1995;20(3):273–297.
+- Breiman L. Random forests. *Mach Learn*. 2001;45(1):5–32.
+- Mallat SG. A theory for multiresolution signal decomposition: the wavelet representation. *IEEE Trans Pattern Anal Mach Intell*. 1989;11(7):674–693.
+- He K, Zhang X, Ren S, Sun J. Deep residual learning for image recognition. *CVPR*. 2016:770–778.
+- Wightman R, Touvron H, Jégou H. ResNet strikes back: an improved training procedure in timm. arXiv:2110.00476, 2021.
+- Zhou B, Khosla A, Lapedriza A, Oliva A, Torralba A. Learning deep features for discriminative localization. *CVPR*. 2016:2921–2929.
 - Bussola N, Marcolini A, Maggio V, Jurman G, Furlanello C. AI slipping on tiles: data leakage in digital pathology. *ICPR Workshops*. 2021. doi:10.1007/978-3-030-68763-2_13.
