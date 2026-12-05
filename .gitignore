@@ -8,3 +8,7 @@ dataset/
 .ipynb_checkpoints/
 __pycache__/
 .DS_Store
+# Lista de imágenes a anotar a mano (Módulo 6 §5): sí se sube
+!notebooks/gt_manual/lista.csv
+# Descriptores con los que la interfaz entrena la SVM final: sí se suben
+!interfaz/entrenamiento_svm.csv
